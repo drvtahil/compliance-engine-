@@ -15,6 +15,7 @@ export default function UserReadinessTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [answerFilter, setAnswerFilter] = useState("all"); // all | unanswered | answered
 
   useEffect(() => {
     fetchEnrolledActsApi().then((data) => {
@@ -53,16 +54,21 @@ export default function UserReadinessTab() {
     }
   };
 
+  const answeredCount = questions.filter((q) => q.response).length;
+  const unansweredCount_ = questions.length - answeredCount;
   const filtered = useMemo(() => {
-    if (!searchQuery.trim()) return questions;
+    const byAnswer = questions.filter((q) =>
+      answerFilter === "unanswered" ? !q.response : answerFilter === "answered" ? !!q.response : true
+    );
+    if (!searchQuery.trim()) return byAnswer;
     const q = searchQuery.toLowerCase();
-    return questions.filter(
+    return byAnswer.filter(
       (item) =>
         item.question.toLowerCase().includes(q) ||
         item.industries.some((v) => v.toLowerCase().includes(q)) ||
         item.industry_process.toLowerCase().includes(q)
     );
-  }, [questions, searchQuery]);
+  }, [questions, searchQuery, answerFilter]);
 
   return (
     <div className="p-6 space-y-4 text-xs">
@@ -92,15 +98,26 @@ export default function UserReadinessTab() {
           </div>
 
           {!locked && (
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder={`Search question, ${departmentLabel}, ${processLabel}...`}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <select
+                value={answerFilter}
+                onChange={(e) => setAnswerFilter(e.target.value)}
+                className="border border-slate-300 rounded-lg p-1.5 text-xs bg-white font-semibold"
+              >
+                <option value="all">All ({questions.length})</option>
+                <option value="unanswered">Unanswered ({unansweredCount_})</option>
+                <option value="answered">Answered ({answeredCount})</option>
+              </select>
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder={`Search question, ${departmentLabel}, ${processLabel}...`}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                />
+              </div>
             </div>
           )}
         </div>
