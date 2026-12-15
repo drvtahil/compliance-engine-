@@ -3,6 +3,7 @@ import { Search, ArrowUpDown, ArrowUp, ArrowDown, Trash2, Loader2, RefreshCw } f
 import { fetchQuestionsApi, fetchAssignableUsersApi, assignQuestionApi, unassignQuestionApi } from "../../services/questionsApi";
 import useRegistryLabels from "../../hooks/useRegistryLabels";
 import Pagination, { usePagination } from "../../../shared/Pagination";
+import ClampedText from "../../../shared/ClampedText";
 
 export default function AllocateQuestionsTab({ acts }) {
   const { department_label: departmentLabel, process_label: processLabel } = useRegistryLabels();
@@ -46,7 +47,7 @@ export default function AllocateQuestionsTab({ acts }) {
   };
 
   const filteredSorted = useMemo(() => {
-    let filtered = questions.filter((q) => {
+    let filtered = questions.map((q, i) => ({ ...q, _no: i })).filter((q) => {
       if (allocationFilter === "unallocated" && q.assigned_user) return false;
       if (allocationFilter === "allocated" && !q.assigned_user) return false;
       if (!searchQuery.trim()) return true;
@@ -61,7 +62,13 @@ export default function AllocateQuestionsTab({ acts }) {
 
     filtered.sort((a, b) => {
       let aVal, bVal;
-      if (sortConfig.field === "assignee") {
+      if (sortConfig.field === "no") {
+        aVal = String(a._no).padStart(8, "0");
+        bVal = String(b._no).padStart(8, "0");
+      } else if (sortConfig.field === "action") {
+        aVal = a.assigned_user ? "1" : "0";
+        bVal = b.assigned_user ? "1" : "0";
+      } else if (sortConfig.field === "assignee") {
         aVal = a.assigned_user?.name || "";
         bVal = b.assigned_user?.name || "";
       } else if (sortConfig.field === "industries") {
@@ -208,7 +215,9 @@ export default function AllocateQuestionsTab({ acts }) {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-                <th className="p-3 w-10">S. No</th>
+                <th className="p-3 w-10 cursor-pointer" onClick={() => handleSort("no")}>
+                  <div className="flex items-center gap-1">S. No <SortIcon field="no" /></div>
+                </th>
                 <th className="p-3 w-8">
                   <input
                     type="checkbox"
@@ -228,7 +237,9 @@ export default function AllocateQuestionsTab({ acts }) {
                 <th className="p-3 cursor-pointer" onClick={() => handleSort("assignee")}>
                   <div className="flex items-center gap-1">Current Assignee <SortIcon field="assignee" /></div>
                 </th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3 text-right cursor-pointer" onClick={() => handleSort("action")}>
+                  <div className="flex items-center justify-end gap-1">Actions <SortIcon field="action" /></div>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -245,8 +256,9 @@ export default function AllocateQuestionsTab({ acts }) {
                       />
                     </td>
                     <td className="p-3 text-slate-700 max-w-md">
-                      <div className="line-clamp-2">{q.question}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">{q.chapter_title} &middot; Rule {q.rule_order}</div>
+                      <ClampedText text={q.question}>
+                        <div className="text-[10px] text-slate-400 mt-0.5">{q.chapter_title} &middot; Rule {q.rule_order}</div>
+                      </ClampedText>
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-1 max-w-[160px]">

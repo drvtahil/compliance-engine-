@@ -1,7 +1,31 @@
-import React, { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { SectionCard } from "./RulesTab";
 import Pagination, { usePagination } from "../../shared/Pagination";
+import ClampedText from "../../shared/ClampedText";
+
+// Response sort order: unanswered first, then No, NA, Yes.
+const RESPONSE_RANK = { No: 1, NA: 2, Yes: 3 };
+const LAST = "\uffff"; // blank values sort to the end (A -> Z)
+
+const SORT_KEYS = {
+  no: (q) => q._no,
+  question: (q) => (q.question || "").toLowerCase(),
+  department: (q) => (q.industries?.[0] || LAST).toLowerCase(),
+  process: (q) => (q.industry_process || LAST).toLowerCase(),
+  assignee: (q) => (q.assigned_user?.name || LAST).toLowerCase(),
+  response: (q) => RESPONSE_RANK[q.response] || 0,
+};
+
+function SortTh({ label, field, sort, onSort, className = "p-3" }) {
+  const active = sort.field === field;
+  const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th className={`${className} cursor-pointer select-none hover:text-slate-900`} onClick={() => onSort(field)}>
+      <div className="flex items-center gap-1">{label} <Icon className={`w-3 h-3 ${active ? "text-[#ff5a36]" : "text-slate-400"}`} /></div>
+    </th>
+  );
+}
 
 const OPTIONS = ["Yes", "No", "NA"];
 
@@ -37,7 +61,20 @@ function ResponseSelector({ value, disabled, onChange }) {
 export default function ReadinessTable({ questions, locked, showAssignee, onSetResponse, departmentLabel = "Department", processLabel = "Process" }) {
   const [openRule, setOpenRule] = useState({});
   const colCount = showAssignee ? 6 : 5;
-  const pager = usePagination(questions);
+  // Sorting covers the whole list (before paging) and stays as set when the Act changes.
+  const [sort, setSort] = useState({ field: "no", dir: "asc" });
+  const handleSort = (field) => setSort((s) => (s.field === field ? { field, dir: s.dir === "asc" ? "desc" : "asc" } : { field, dir: "asc" }));
+  const sorted = useMemo(() => {
+    const numbered = questions.map((q, i) => ({ ...q, _no: i }));
+    const key = SORT_KEYS[sort.field];
+    numbered.sort((a, b) => {
+      const x = key(a), y = key(b);
+      const cmp = x < y ? -1 : x > y ? 1 : a._no - b._no;
+      return sort.dir === "asc" ? cmp : -cmp || 0;
+    });
+    return numbered;
+  }, [questions, sort]);
+  const pager = usePagination(sorted);
 
   if (questions.length === 0) {
     return (
@@ -54,12 +91,12 @@ export default function ReadinessTable({ questions, locked, showAssignee, onSetR
         <table className="w-full text-left text-xs border-collapse">
           <thead>
             <tr className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-              <th className="p-3 w-8">#</th>
-              <th className="p-3">Question</th>
-              <th className="p-3">{departmentLabel}</th>
-              <th className="p-3">{processLabel}</th>
-              {showAssignee && <th className="p-3">Assigned To</th>}
-              <th className="p-3">Response</th>
+              <SortTh label="#" field="no" sort={sort} onSort={handleSort} className="p-3 w-8" />
+              <SortTh label="Question" field="question" sort={sort} onSort={handleSort} />
+              <SortTh label={departmentLabel} field="department" sort={sort} onSort={handleSort} />
+              <SortTh label={processLabel} field="process" sort={sort} onSort={handleSort} />
+              {showAssignee && <SortTh label="Assigned To" field="assignee" sort={sort} onSort={handleSort} />}
+              <SortTh label="Response" field="response" sort={sort} onSort={handleSort} />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -68,16 +105,21 @@ export default function ReadinessTable({ questions, locked, showAssignee, onSetR
               <tr className="hover:bg-slate-50/80 align-top">
                 <td className="p-3 text-slate-400 font-bold">{pager.offset + idx + 1}</td>
                 <td className="p-3 text-slate-700 max-w-md">
-                  <div className="line-clamp-2">{q.question}</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">{q.chapter_title} &middot; Rule {q.rule_order}</div>
-                  <button
-                    type="button"
-                    onClick={() => setOpenRule((o) => ({ ...o, [q.assessment_id]: !o[q.assessment_id] }))}
-                    className="mt-1 inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#0b3f3c] hover:text-[#ff5a36]"
+                  <ClampedText
+                    text={q.question}
+                    actions={(
+                      <button
+                        type="button"
+                        onClick={() => setOpenRule((o) => ({ ...o, [q.assessment_id]: !o[q.assessment_id] }))}
+                        className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-[#0b3f3c] hover:text-[#ff5a36]"
+                      >
+                        {openRule[q.assessment_id] ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                        {openRule[q.assessment_id] ? "Hide Rule" : "View Rule"}
+                      </button>
+                    )}
                   >
-                    {openRule[q.assessment_id] ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                    {openRule[q.assessment_id] ? "Hide Rule" : "View Rule"}
-                  </button>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{q.chapter_title} &middot; Rule {q.rule_order}</div>
+                  </ClampedText>
                 </td>
                 <td className="p-3">
                   <div className="flex flex-wrap gap-1 max-w-[160px]">
